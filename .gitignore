@@ -1,0 +1,6 @@
+node_modules/
+.wxt/
+.output/
+dist/
+*.zip
+.DS_Store

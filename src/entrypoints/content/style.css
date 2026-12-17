@@ -1,0 +1,409 @@
+#lg-main-wrapper,
+#lg-express-wrapper {
+  --lg-text: var(--color-text-base, #efeff1);
+  --lg-text-muted: var(--color-text-alt-2, rgba(226, 239, 241, 0.55));
+  --lg-bubble-text: #e2eff1;
+  --lg-twitch-purple: #7d5bbe;
+  --lg-kick-green: #3ecf11;
+  --lg-bubble-bg-twitch: #3a2a55;
+  --lg-bubble-bg-kick: #1e2b1a;
+  --lg-surface: var(--color-background-base, #18181b);
+  --lg-input-bg: var(--color-background-input, rgba(255, 255, 255, 0.04));
+  --lg-border: var(--color-border-base, rgba(255, 255, 255, 0.14));
+  --lg-hover-bg: var(--color-background-interactable-hover, rgba(255, 255, 255, 0.08));
+  --lg-status-twitch: #bc92fb;
+  --lg-status-kick: #53fc18;
+  --lg-status-error: #f03a17;
+  --lg-status-warn: #f4d35e;
+}
+
+#lg-main-wrapper.lg-site-kick {
+  --lg-surface: #0b0e0f;
+  --lg-input-bg: #191b1f;
+  --lg-border: rgba(255, 255, 255, 0.12);
+  --lg-text: #efeff1;
+  --lg-text-muted: rgba(226, 239, 241, 0.55);
+  --lg-hover-bg: rgba(255, 255, 255, 0.08);
+}
+
+.tw-root--theme-light #lg-main-wrapper {
+  --lg-status-twitch: #772ce8;
+  --lg-status-kick: #1a9e00;
+  --lg-status-error: #d92b0c;
+  --lg-status-warn: #b87900;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+}
+
+.lg-input-box {
+  color: var(--color-text-input, var(--lg-text));
+  border-radius: 6px;
+  background-color: var(--lg-input-bg);
+  border: 0 !important;
+  outline: 1px solid;
+}
+
+.lg-input-box:focus {
+  outline: 2px solid;
+}
+
+/* Express VOD bar (embedded in top nav) */
+#lg-express-wrapper {
+  display: flex;
+  align-items: center;
+  opacity: 50%;
+  transition: opacity 0.5s;
+  min-width: 124px;
+  margin-right: 6px;
+}
+
+#lg-express-input {
+  font-size: 12px;
+  padding-left: 5px;
+  height: 24px;
+  width: 100px;
+}
+
+#lg-express-wrapper:hover,
+#lg-express-wrapper:focus-within {
+  opacity: 100%;
+}
+
+.lg-icon-container {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  padding-right: 5px;
+  flex-shrink: 0;
+}
+
+.lg-api-icon {
+  height: 22px;
+  width: 22px;
+  display: none;
+}
+
+/* Floating LookingGlass dock (bottom-left next to sidebar on clips & VODs) */
+#lg-main-wrapper {
+  position: fixed;
+  bottom: 16px;
+  left: var(--lg-dock-left, 10px);
+  z-index: 2147483640;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+  width: min(var(--lg-dock-width, 680px), calc(100vw - var(--lg-dock-left, 10px) - 16px));
+  padding: 8px 10px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  color: var(--lg-text);
+  font-family: 'Roboto', system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, opacity 0.2s ease;
+}
+
+#lg-main-wrapper.lg-twitch {
+  border-color: rgba(145, 70, 255, 0.45);
+}
+
+#lg-main-wrapper.lg-kick {
+  border-color: rgba(83, 252, 24, 0.4);
+}
+
+#lg-main-wrapper.lg-hidden {
+  display: none !important;
+}
+
+#lg-main-wrapper.lg-dragging {
+  user-select: none;
+  opacity: 0.78;
+}
+
+#lg-main-wrapper.lg-resizing {
+  user-select: none;
+}
+
+.lg-resize-handle {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: -3px;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+  border-radius: 4px;
+}
+
+.lg-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 20px;
+  border-radius: 1px;
+  background: rgba(226, 239, 241, 0);
+  transition: background-color 0.15s ease;
+}
+
+.lg-resize-handle:hover::after,
+#lg-main-wrapper.lg-resizing .lg-resize-handle::after {
+  background: var(--lg-text-muted);
+}
+
+.lg-drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  color: var(--lg-text-muted);
+  cursor: grab;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  flex-shrink: 0;
+  user-select: none;
+  touch-action: none;
+  transition: color 0.15s ease;
+}
+
+.lg-drag-handle:hover {
+  color: var(--lg-text);
+}
+
+#lg-main-wrapper.lg-dragging .lg-drag-handle {
+  cursor: grabbing;
+}
+
+#lg-center-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+#lg-top-div {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+#lg-main-input {
+  height: 26px;
+  width: 140px;
+  padding: 0 6px;
+  font-weight: 500 !important;
+  font-size: 14px;
+  flex-shrink: 0;
+  color: var(--lg-text);
+}
+
+.lg-error {
+  outline-color: #f03a17 !important;
+  transition: outline-color 0.5s;
+}
+
+#lg-main-wrapper.lg-twitch .lg-input-box,
+#lg-express-wrapper.lg-twitch .lg-input-box {
+  outline-color: var(--lg-twitch-purple);
+}
+
+#lg-main-wrapper.lg-kick .lg-input-box,
+#lg-express-wrapper.lg-kick .lg-input-box {
+  outline-color: var(--lg-kick-green);
+}
+
+/* Icons only show up if wrapper has its class */
+#lg-main-wrapper.lg-twitch .lg-twitch-icon,
+#lg-express-wrapper.lg-twitch .lg-twitch-icon {
+  display: block;
+}
+
+#lg-main-wrapper.lg-kick .lg-kick-icon,
+#lg-express-wrapper.lg-kick .lg-kick-icon {
+  display: block;
+}
+
+#lg-info-div {
+  font-weight: 600 !important;
+  padding-left: 4px;
+  font-size: 13px;
+  color: var(--lg-text);
+  transition: opacity 0.2s ease;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.lg-status-twitch {
+  color: var(--lg-status-twitch);
+}
+
+.lg-status-kick {
+  color: var(--lg-status-kick);
+}
+
+.lg-status-error {
+  color: var(--lg-status-error);
+}
+
+.lg-status-warn {
+  color: var(--lg-status-warn);
+}
+
+#lg-main-input:focus ~ .lg-info-warning {
+  color: #ff8811 !important;
+}
+
+#lg-bot-div {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 33px;
+  padding-top: 6px;
+  border-top: 1px solid var(--lg-border);
+  box-sizing: border-box;
+}
+
+/* Right-side minimize / maximize button */
+.lg-collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 24px;
+  background: transparent;
+  border: 0;
+  color: var(--lg-text-muted);
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lg-collapse-btn:hover {
+  background: var(--lg-hover-bg);
+  color: var(--lg-text);
+}
+
+.lg-collapse-arrow {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Collapsed compact pill state: grip handle + expand arrow */
+#lg-main-wrapper.lg-collapsed {
+  width: auto;
+  padding: 4px 8px;
+  gap: 6px;
+}
+
+#lg-main-wrapper.lg-collapsed #lg-center-col,
+#lg-main-wrapper.lg-collapsed .lg-resize-handle {
+  display: none;
+}
+
+.lg-bubble-container {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+.lg-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1;
+  background-color: #2a2a2a;
+  color: var(--lg-bubble-text);
+  text-decoration: none !important;
+}
+
+.lg-bubble.lg-twitch {
+  border-left: 3px solid #9146ff;
+  border-right: 3px solid #9146ff;
+  background-color: var(--lg-bubble-bg-twitch);
+}
+
+.lg-bubble.lg-kick {
+  border-left: 3px solid #53fc18;
+  border-right: 3px solid #53fc18;
+  background-color: var(--lg-bubble-bg-kick);
+}
+
+.lg-player-time,
+.lg-target-time {
+  font-size: 0px;
+  transition: font-size 0.15s;
+  font-weight: bold;
+}
+
+.lg-bubble-container.lg-active .lg-player-time,
+.lg-bubble-container.lg-active .lg-target-time {
+  font-size: 13px;
+}
+
+.lg-bubble.lg-twitch .lg-player-time,
+.lg-bubble.lg-twitch .lg-target-time {
+  color: #b3a9c9;
+}
+
+.lg-bubble.lg-kick .lg-player-time,
+.lg-bubble.lg-kick .lg-target-time {
+  color: #a3cfa3;
+}
+
+.lg-target-name {
+  font-weight: bold;
+  color: var(--lg-bubble-text);
+  transition: transform 0.15s ease;
+}
+
+/* Stops link text from turning purple after visited */
+.lg-bubble:link .lg-target-name,
+.lg-bubble:visited .lg-target-name {
+  color: var(--lg-bubble-text);
+}
+
+.lg-bubble:hover .lg-target-name {
+  transform: scale(1.05);
+}
+
+.lg-close-link {
+  display: none;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ff4444;
+  font-size: 14px;
+  cursor: pointer;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.lg-bubble-container.lg-active .lg-close-link {
+  display: inline;
+  padding-left: 3px;
+}
+
+.lg-close-link:hover {
+  transform: scale(1.2);
+}
