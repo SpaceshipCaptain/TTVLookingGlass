@@ -44,8 +44,8 @@ export function getExpressTarget(site: Site): Element | null {
     return prime?.parentElement ?? null;
   }
 
-  const nav = document.querySelector('nav[class~="max-lg:hidden"]');
-  return nav?.lastElementChild ?? null;
+  const header = document.querySelector('header > nav[data-header-scroll-nav]')?.parentElement;
+  return header?.lastElementChild ?? null;
 }
 
 export function getDockAnchorElement(site: Site): Element | null {
