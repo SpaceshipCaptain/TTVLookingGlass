@@ -158,12 +158,16 @@ export function createIconToggle(
   twitchIcon.className = 'lg-api-icon lg-twitch-icon';
   twitchIcon.src = browser.runtime.getURL('/icons/twitch.svg');
   twitchIcon.alt = 'Twitch';
+  twitchIcon.width = 22;
+  twitchIcon.height = 22;
   iconContainer.appendChild(twitchIcon);
 
   const kickIcon = document.createElement('img');
   kickIcon.className = 'lg-api-icon lg-kick-icon';
   kickIcon.src = browser.runtime.getURL('/icons/kick.svg');
   kickIcon.alt = 'Kick';
+  kickIcon.width = 22;
+  kickIcon.height = 22;
   iconContainer.appendChild(kickIcon);
 
   const handleToggle = (event: MouseEvent) => {
