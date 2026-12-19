@@ -13,11 +13,13 @@ import {
   getDockAnchorElement,
   getExpressTarget,
   getKickVideoUsername,
+  getPlayerEmbedAnchor,
   getPlayerSeconds,
   getUrlSlug,
   isClipPage,
   isSupportedMediaPage,
   isVideoPage,
+  type PlayerEmbedTarget,
 } from '../../lib/sites';
 import {
   createEmptySuggestions,
@@ -230,7 +232,7 @@ export default defineContentScript({
 
     function applyDockWidth(width: number | null): void {
       state.dockWidth = width;
-      if (!gui.mainWrapper) return;
+      if (!gui.mainWrapper || mountMode !== 'floating') return;
       if (width === null) {
         gui.mainWrapper.style.removeProperty('--lg-dock-width');
       } else {
@@ -251,15 +253,113 @@ export default defineContentScript({
     });
     ctx.onInvalidated(unsubscribeStorage);
 
+    type MountMode = 'embedded' | 'floating';
+    const EMBED_FALLBACK_DELAY_MS = 4500;
+    const EMBED_RETRY_INTERVAL_MS = 250;
+    const EMBED_FAILURE_COOLDOWN_MS = 5000;
+    let mountMode: MountMode | null = null;
+    let embeddedTarget: PlayerEmbedTarget | null = null;
+    let forceFloating = false;
+    let failedEmbedAnchors = new WeakMap<Element, number>();
+    let embedGraceDeadline: number | null = null;
+    let embedRetryTimeout: number | undefined;
     let infoResetTimeout: number | undefined;
     let infoFadeTimeout: number | undefined;
     let hideWrapperTimeout: number | undefined;
     let manuallyPositioned = false;
     let dockAnchorObserver: ResizeObserver | null = null;
     let observedAnchor: Element | null = null;
+    let embedAnchorObserver: ResizeObserver | null = null;
+    let botScrollObserver: ResizeObserver | null = null;
+
+    function isEmbedAnchorCoolingDown(el: Element): boolean {
+      const until = failedEmbedAnchors.get(el);
+      if (until === undefined) return false;
+      if (Date.now() >= until) {
+        failedEmbedAnchors.delete(el);
+        return false;
+      }
+      return true;
+    }
+
+    function markEmbedAnchorFailed(el: Element): void {
+      failedEmbedAnchors.set(el, Date.now() + EMBED_FAILURE_COOLDOWN_MS);
+    }
+
+    function syncCurrentEmbeddedAlignment(): void {
+      if (!gui.mainWrapper || mountMode !== 'embedded' || !embeddedTarget) return;
+      syncEmbeddedAlignment(gui.mainWrapper, embeddedTarget);
+    }
+
+    function stopEmbedAnchorObserver(): void {
+      window.removeEventListener('resize', syncCurrentEmbeddedAlignment);
+      embedAnchorObserver?.disconnect();
+      embedAnchorObserver = null;
+    }
+
+    function startEmbedAnchorObserver(target: PlayerEmbedTarget): void {
+      stopEmbedAnchorObserver();
+      if (target.position !== 'afterend') return;
+      embedAnchorObserver = new ResizeObserver(() => {
+        syncCurrentEmbeddedAlignment();
+      });
+      embedAnchorObserver.observe(target.element);
+      if (target.element.parentElement) {
+        embedAnchorObserver.observe(target.element.parentElement);
+      }
+      window.addEventListener('resize', syncCurrentEmbeddedAlignment);
+    }
+
+    function syncBotScrollable(): void {
+      const bot = gui.botDiv;
+      if (!bot) return;
+      const isOverflowing = bot.scrollHeight > bot.clientHeight + 1;
+      bot.classList.toggle('lg-scrollable', isOverflowing);
+    }
+
+    function clearEmbedRetry(): void {
+      window.clearTimeout(embedRetryTimeout);
+      embedRetryTimeout = undefined;
+      embedGraceDeadline = null;
+    }
+
+    function scheduleEmbedRetry(): void {
+      if (embedRetryTimeout !== undefined) return;
+      embedRetryTimeout = ctx.setTimeout(() => {
+        embedRetryTimeout = undefined;
+        guiCheck();
+      }, EMBED_RETRY_INTERVAL_MS);
+    }
+
+    function syncEmbeddedAlignment(wrapper: HTMLDivElement, target: PlayerEmbedTarget): void {
+      if (target.position === 'afterbegin') {
+        wrapper.style.marginLeft = '12px';
+        wrapper.style.marginRight = '12px';
+        wrapper.style.maxWidth = '';
+        return;
+      }
+
+      const parent = target.element.parentElement;
+      if (!parent) return;
+
+      const anchorRect = target.element.getBoundingClientRect();
+      const parentRect = parent.getBoundingClientRect();
+      const parentStyle = window.getComputedStyle(parent);
+      const padLeft = Number.parseFloat(parentStyle.paddingLeft) || 0;
+      const padRight = Number.parseFloat(parentStyle.paddingRight) || 0;
+
+      const contentLeft = parentRect.left + padLeft;
+      const contentRight = parentRect.right - padRight;
+      const leftInset = Math.max(0, Math.round(anchorRect.left - contentLeft));
+      const rightInset = Math.max(0, Math.round(contentRight - anchorRect.right));
+
+      wrapper.style.marginLeft = leftInset > 0 ? `${leftInset}px` : '';
+      wrapper.style.marginRight = rightInset > 0 ? `${rightInset}px` : '';
+      wrapper.style.maxWidth = anchorRect.width > 0 ? `${Math.round(anchorRect.width)}px` : '';
+    }
 
     function syncDefaultDockPosition(): void {
-      if (!gui.mainWrapper || manuallyPositioned) return;
+      if (!gui.mainWrapper || mountMode !== 'floating' || manuallyPositioned) return;
       const left = getDefaultDockLeft(state.site);
       gui.mainWrapper.style.setProperty('--lg-dock-left', `${left}px`);
     }
@@ -309,7 +409,7 @@ export default defineContentScript({
         renderStatusSegments(info, segments);
         info.style.opacity = '1';
 
-        if (payload.code !== 'default' && payload.code !== 'searching') {
+        if (payload.code !== 'default') {
           infoResetTimeout = ctx.setTimeout(() => {
             showInfo({ code: 'default', noVodData: state.noVodData });
           }, 6000);
@@ -346,7 +446,7 @@ export default defineContentScript({
       if (gui.mainWrapper) {
         gui.mainWrapper.classList.toggle('lg-collapsed', collapsed);
         // Keep manually dragged dock inside viewport when expanding
-        if (!collapsed && gui.mainWrapper.style.left) {
+        if (!collapsed && mountMode === 'floating' && gui.mainWrapper.style.left) {
           const rect = gui.mainWrapper.getBoundingClientRect();
           const maxLeft = Math.max(0, window.innerWidth - rect.width);
           const maxTop = Math.max(0, window.innerHeight - rect.height);
@@ -408,7 +508,32 @@ export default defineContentScript({
     function clearBubbles(): void {
       if (!gui.mainWrapper || !gui.botDiv) return;
       gui.botDiv.textContent = '';
+      syncBotScrollable();
       showInfo({ code: 'clear' });
+    }
+
+    function spawnTestBubbles(count = 50): void {
+      if (!import.meta.env.DEV || !gui.botDiv) return;
+      const clamped = Math.min(200, Math.max(1, count));
+      const fragment = document.createDocumentFragment();
+      for (let i = 0; i < clamped; i++) {
+        const bubble = createLinkBubble({
+          link: 'https://www.twitch.tv/spaceshipcaptain',
+          displayName: 'SpaceshipCaptain',
+          urlTime: '0h12m34s',
+          currentVodTime: 0,
+          site: 'twitch',
+          isVideoPage: false,
+          onRefresh: () => {},
+          onRemove: () => {
+            syncBotScrollable();
+            showInfo({ code: 'default', noVodData: state.noVodData });
+          },
+        });
+        fragment.appendChild(bubble);
+      }
+      gui.botDiv.appendChild(fragment);
+      syncBotScrollable();
     }
 
     function handleCommand(command: string, inputBox: HTMLInputElement): void {
@@ -417,6 +542,17 @@ export default defineContentScript({
         openOptionsPage();
       } else if (cmd === 'clear' && gui.mainWrapper) {
         clearBubbles();
+      } else if (import.meta.env.DEV && (cmd === 'test' || cmd.startsWith('test ')) && gui.mainWrapper) {
+        const arg = Number.parseInt(cmd.slice(4).trim(), 10);
+        spawnTestBubbles(Number.isFinite(arg) ? arg : 50);
+      } else if (cmd === 'float' && gui.mainWrapper) {
+        forceFloating = !forceFloating;
+        if (forceFloating) {
+          clearEmbedRetry();
+          applyMountMode('floating');
+        } else {
+          guiCheck();
+        }
       } else if (cmd === 'clearallnames') {
         void clearAllNames();
       } else if (cmd === 'cleartwitch') {
@@ -480,10 +616,6 @@ export default defineContentScript({
       const replaceTarget = options.replace ?? null;
       const openImmediately = options.openImmediately ?? false;
       const requestNavId = navId;
-
-      if (!automated || replaceTarget) {
-        showInfo({ code: 'searching', name: username, api: targetSite });
-      }
 
       try {
         const apiData = await fetchUserVideos(targetSite, username, 100);
@@ -554,6 +686,7 @@ export default defineContentScript({
                   });
                 },
                 onRemove: () => {
+                  syncBotScrollable();
                   showInfo({ code: 'default', noVodData: state.noVodData });
                 },
               });
@@ -563,6 +696,7 @@ export default defineContentScript({
               } else {
                 gui.botDiv.appendChild(bubble);
               }
+              syncBotScrollable();
             }
 
             showInfo({
@@ -662,13 +796,157 @@ export default defineContentScript({
       gui.expressInputBox = input;
     }
 
-    function mountFloatingGui(): void {
+    function isEmbeddedLayoutHealthy(wrapper: HTMLDivElement): boolean {
+      if (wrapper.classList.contains('lg-hidden')) return true;
+
+      const rect = wrapper.getBoundingClientRect();
+      if (rect.width < 300 || rect.height < 36) return false;
+
+      const wrapperStyle = window.getComputedStyle(wrapper);
+      if (wrapperStyle.visibility === 'hidden' || Number.parseFloat(wrapperStyle.opacity) === 0) {
+        return false;
+      }
+
+      let ancestor: HTMLElement | null = wrapper.parentElement;
+      while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
+        const style = window.getComputedStyle(ancestor);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          Number.parseFloat(style.opacity) === 0
+        ) {
+          return false;
+        }
+
+        const clipsY = style.overflowY === 'hidden' || style.overflowY === 'clip';
+        const clipsX = style.overflowX === 'hidden' || style.overflowX === 'clip';
+        if (clipsY || clipsX) {
+          const aRect = ancestor.getBoundingClientRect();
+          if ((clipsY && aRect.height < 36) || (clipsX && aRect.width < 300)) {
+            return false;
+          }
+        }
+
+        ancestor = ancestor.parentElement;
+      }
+
+      return true;
+    }
+
+    function isAlreadyMountedAtTarget(
+      wrapper: HTMLDivElement,
+      target: PlayerEmbedTarget,
+    ): boolean {
+      if (
+        mountMode !== 'embedded' ||
+        !embeddedTarget ||
+        embeddedTarget.element !== target.element ||
+        embeddedTarget.position !== target.position
+      ) {
+        return false;
+      }
+      return target.position === 'afterend'
+        ? target.element.nextElementSibling === wrapper
+        : target.element.firstElementChild === wrapper;
+    }
+
+    function applyMountMode(
+      mode: MountMode,
+      target: PlayerEmbedTarget | null = null,
+      options: { deferFloatingOnUnhealthy?: boolean } = {},
+    ): boolean {
+      const wrapper = gui.mainWrapper;
+      if (!wrapper) return false;
+
+      const hadInputFocus = document.activeElement === gui.inputBox;
+
+      if (mode === 'embedded' && target && !isEmbedAnchorCoolingDown(target.element)) {
+        if (isAlreadyMountedAtTarget(wrapper, target)) {
+          syncEmbeddedAlignment(wrapper, target);
+          if (!isEmbeddedLayoutHealthy(wrapper)) {
+            markEmbedAnchorFailed(target.element);
+            applyMountMode('floating');
+          }
+          return true;
+        }
+
+        window.removeEventListener('resize', syncDefaultDockPosition);
+        dockAnchorObserver?.disconnect();
+        dockAnchorObserver = null;
+        observedAnchor = null;
+        manuallyPositioned = false;
+
+        wrapper.classList.remove('lg-floating');
+        wrapper.classList.add('lg-embedded');
+        wrapper.style.left = '';
+        wrapper.style.top = '';
+        wrapper.style.bottom = '';
+        wrapper.style.removeProperty('--lg-dock-left');
+        wrapper.style.removeProperty('--lg-dock-width');
+
+        target.element.insertAdjacentElement(target.position, wrapper);
+        syncEmbeddedAlignment(wrapper, target);
+        mountMode = 'embedded';
+        embeddedTarget = target;
+        startEmbedAnchorObserver(target);
+
+        if (!isEmbeddedLayoutHealthy(wrapper)) {
+          if (options.deferFloatingOnUnhealthy) {
+            return false;
+          }
+          markEmbedAnchorFailed(target.element);
+          applyMountMode('floating');
+          return true;
+        }
+
+        if (hadInputFocus) {
+          gui.inputBox?.focus();
+        }
+        return true;
+      }
+
+      stopEmbedAnchorObserver();
+
+      if (mountMode === 'floating' && wrapper.parentElement === document.body) {
+        ensureDockAnchorObserved();
+        syncDefaultDockPosition();
+        return true;
+      }
+
+      wrapper.classList.remove('lg-embedded');
+      wrapper.classList.add('lg-floating');
+      wrapper.style.marginLeft = '';
+      wrapper.style.marginRight = '';
+      wrapper.style.maxWidth = '';
+
+      if (wrapper.parentElement !== document.body) {
+        document.body.appendChild(wrapper);
+      }
+
+      mountMode = 'floating';
+      embeddedTarget = null;
+      manuallyPositioned = false;
+      applyDockWidth(state.dockWidth);
+      syncDefaultDockPosition();
+      ensureDockAnchorObserved();
+      window.addEventListener('resize', syncDefaultDockPosition);
+      setCollapsed(state.collapsed);
+
+      if (hadInputFocus) {
+        gui.inputBox?.focus();
+      }
+      return true;
+    }
+
+    function mountGui(
+      target: PlayerEmbedTarget | null,
+      options: { deferFloatingOnUnhealthy?: boolean } = {},
+    ): boolean {
       const mainWrapper = document.createElement('div');
       mainWrapper.id = 'lg-main-wrapper';
       mainWrapper.classList.add(`lg-site-${state.site}`);
-      document.body.appendChild(mainWrapper);
 
-      // Left column: full-height grab handle
+      // Left column: full-height grab handle (visible in floating fallback mode)
       const dragHandle = document.createElement('span');
       dragHandle.className = 'lg-drag-handle';
       dragHandle.textContent = '⠿';
@@ -728,9 +1006,23 @@ export default defineContentScript({
       botDiv.addEventListener('contextmenu', (event) => {
         event.preventDefault();
       });
+      botDiv.addEventListener(
+        'wheel',
+        (event) => {
+          if (botDiv.scrollHeight > botDiv.clientHeight + 1) {
+            event.stopPropagation();
+          }
+        },
+        { passive: true },
+      );
+      botScrollObserver?.disconnect();
+      botScrollObserver = new ResizeObserver(() => {
+        syncBotScrollable();
+      });
+      botScrollObserver.observe(botDiv);
       centerCol.appendChild(botDiv);
 
-      // Right column: minimize / maximize button
+      // Right column: minimize / maximize button (visible in floating fallback mode)
       const collapseBtn = document.createElement('button');
       collapseBtn.type = 'button';
       collapseBtn.className = 'lg-collapse-btn';
@@ -744,7 +1036,7 @@ export default defineContentScript({
       });
       mainWrapper.appendChild(collapseBtn);
 
-      // Right-edge horizontal resize handle
+      // Right-edge horizontal resize handle (visible in floating fallback mode)
       const resizeHandle = document.createElement('div');
       resizeHandle.className = 'lg-resize-handle';
       resizeHandle.title = 'Drag to resize width (double-click to reset)';
@@ -762,16 +1054,26 @@ export default defineContentScript({
       gui.collapseBtn = collapseBtn;
       gui.collapseArrow = collapseArrow;
 
-      manuallyPositioned = false;
-      applyDockWidth(state.dockWidth);
-      syncDefaultDockPosition();
-      ensureDockAnchorObserved();
-      window.addEventListener('resize', syncDefaultDockPosition);
-      setCollapsed(state.collapsed);
+      if (target && !isEmbedAnchorCoolingDown(target.element)) {
+        const mounted = applyMountMode('embedded', target, options);
+        if (!mounted) {
+          const savedGraceDeadline = embedGraceDeadline;
+          const wasForceFloating = forceFloating;
+          unmountGui();
+          embedGraceDeadline = savedGraceDeadline;
+          forceFloating = wasForceFloating;
+          return false;
+        }
+        return true;
+      }
+
+      applyMountMode('floating');
+      return true;
     }
 
-    function unmountFloatingGui(): void {
+    function unmountGui(): void {
       navId++;
+      clearEmbedRetry();
       window.clearTimeout(infoResetTimeout);
       window.clearTimeout(infoFadeTimeout);
       window.clearTimeout(hideWrapperTimeout);
@@ -779,7 +1081,14 @@ export default defineContentScript({
       dockAnchorObserver?.disconnect();
       dockAnchorObserver = null;
       observedAnchor = null;
+      stopEmbedAnchorObserver();
+      botScrollObserver?.disconnect();
+      botScrollObserver = null;
       manuallyPositioned = false;
+      mountMode = null;
+      embeddedTarget = null;
+      forceFloating = false;
+      failedEmbedAnchors = new WeakMap<Element, number>();
       gui.mainWrapper?.remove();
       gui.mainWrapper = null;
       gui.topDiv = null;
@@ -808,6 +1117,7 @@ export default defineContentScript({
       }
       if (gui.botDiv) {
         gui.botDiv.textContent = '';
+        syncBotScrollable();
       }
 
       setApiState(state.site, true);
@@ -829,24 +1139,82 @@ export default defineContentScript({
       const onMediaPage = isSupportedMediaPage(state.site);
 
       if (!onMediaPage) {
+        clearEmbedRetry();
         if (gui.mainWrapper) {
-          unmountFloatingGui();
+          unmountGui();
         }
         return;
       }
 
+      if (document.fullscreenElement) {
+        clearEmbedRetry();
+        if (gui.mainWrapper && state.url !== currentPath) {
+          resetGuiForNavigation(currentPath);
+        }
+        return;
+      }
+
+      const embedTarget = forceFloating ? null : getPlayerEmbedAnchor();
+      const usableTarget =
+        embedTarget && !isEmbedAnchorCoolingDown(embedTarget.element) ? embedTarget : null;
+
       if (!gui.mainWrapper || !document.body.contains(gui.mainWrapper)) {
-        mountFloatingGui();
+        if (gui.mainWrapper) {
+          const savedGraceDeadline = embedGraceDeadline;
+          const wasForceFloating = forceFloating;
+          unmountGui();
+          embedGraceDeadline = savedGraceDeadline;
+          forceFloating = wasForceFloating;
+        }
+
+        if (embedGraceDeadline === null) {
+          embedGraceDeadline = Date.now() + EMBED_FALLBACK_DELAY_MS;
+        }
+        const withinGracePeriod = Date.now() < embedGraceDeadline;
+
+        if (usableTarget) {
+          const mounted = mountGui(usableTarget, { deferFloatingOnUnhealthy: withinGracePeriod });
+          if (mounted) {
+            clearEmbedRetry();
+            resetGuiForNavigation(currentPath);
+            return;
+          }
+          scheduleEmbedRetry();
+          return;
+        }
+
+        // Wait briefly for the player to finish rendering before falling back to floating
+        if (withinGracePeriod) {
+          scheduleEmbedRetry();
+          return;
+        }
+
+        clearEmbedRetry();
+        mountGui(null);
         resetGuiForNavigation(currentPath);
         return;
       }
 
-      // Keep default dock aligned if sidebar or <main> finished rendering after mount
-      ensureDockAnchorObserved();
-      syncDefaultDockPosition();
+      if (usableTarget) {
+        clearEmbedRetry();
+        applyMountMode('embedded', usableTarget);
+      } else if (mountMode === 'embedded') {
+        if (embedGraceDeadline === null) {
+          embedGraceDeadline = Date.now() + EMBED_FALLBACK_DELAY_MS;
+        }
+        if (Date.now() < embedGraceDeadline) {
+          scheduleEmbedRetry();
+        } else {
+          clearEmbedRetry();
+          applyMountMode('floating');
+        }
+      } else {
+        applyMountMode('floating');
+      }
 
       // Smooth in-place update when scrolling between clips or navigating between VODs
       if (state.url !== currentPath) {
+        failedEmbedAnchors = new WeakMap<Element, number>();
         resetGuiForNavigation(currentPath);
       }
     }
@@ -864,8 +1232,11 @@ export default defineContentScript({
       }
     }
 
-    // React immediately on SPA route changes (including scrollable clip feeds)
+    // React immediately on SPA route changes (including scrollable clip feeds) and fullscreen toggles
     ctx.addEventListener(window, 'wxt:locationchange', () => {
+      runChecks();
+    });
+    ctx.addEventListener(document, 'fullscreenchange', () => {
       runChecks();
     });
 
@@ -875,7 +1246,7 @@ export default defineContentScript({
     }
 
     ctx.onInvalidated(() => {
-      unmountFloatingGui();
+      unmountGui();
       gui.expressWrapper?.remove();
     });
 

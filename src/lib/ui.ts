@@ -22,7 +22,6 @@ export function renderStatusSegments(container: HTMLElement, segments: StatusSeg
 
 export type InfoMessagePayload =
   | { code: 'default'; noVodData: boolean }
-  | { code: 'searching'; name: string; api: Site }
   | { code: 'targetTwitch' }
   | { code: 'targetKick' }
   | { code: 'foundVod'; name: string; nVods: number; placement: number; api: Site }
@@ -51,8 +50,6 @@ export function buildStatusSegments(payload: InfoMessagePayload): StatusSegment[
           ? 'No VOD data. Links generated may be inaccurate. Submit /options for more info.'
           : 'Enter name to search vods. Submit /options for settings and info.',
       ];
-    case 'searching':
-      return ['Searching\u00A0', { text: payload.name, color: payload.api }, '...'];
     case 'targetTwitch':
       return [
         'Searching\u00A0',

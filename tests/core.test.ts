@@ -6,6 +6,7 @@ import {
   getUrlSlug,
   isClipPage,
   isVideoPage,
+  scoreVideoCandidate,
 } from '../src/lib/sites';
 import type { NormalizedVideo, SuggestionsMap } from '../src/lib/types';
 import {
@@ -203,5 +204,49 @@ describe('sites', () => {
     expect(
       isClipPage('kick', { hostname: 'kick.com', pathname: '/user/clips/' } as Location),
     ).toBe(false);
+  });
+
+  test('scoreVideoCandidate ignores tiny videos and prefers visible playing video over offscreen clips', () => {
+    const tiny = scoreVideoCandidate({
+      rect: { top: 0, bottom: 100, left: 0, right: 160, width: 160, height: 100 },
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      paused: false,
+      readyState: 4,
+      hasSrc: true,
+    });
+    expect(tiny).toBe(-1);
+
+    const prevOffscreenClip = scoreVideoCandidate({
+      rect: { top: -900, bottom: -100, left: 200, right: 1480, width: 1280, height: 800 },
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      paused: true,
+      readyState: 4,
+      hasSrc: true,
+    });
+
+    const activeVisibleClip = scoreVideoCandidate({
+      rect: { top: 60, bottom: 780, left: 200, right: 1480, width: 1280, height: 720 },
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      paused: false,
+      readyState: 4,
+      hasSrc: true,
+    });
+
+    const pausedVisibleClip = scoreVideoCandidate({
+      rect: { top: 60, bottom: 780, left: 200, right: 1480, width: 1280, height: 720 },
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      paused: true,
+      readyState: 4,
+      hasSrc: true,
+    });
+
+    expect(prevOffscreenClip).toBeGreaterThan(0);
+    expect(activeVisibleClip).toBeGreaterThan(prevOffscreenClip);
+    expect(activeVisibleClip).toBeGreaterThan(pausedVisibleClip);
+    expect(pausedVisibleClip).toBeGreaterThan(prevOffscreenClip);
   });
 });
