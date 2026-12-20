@@ -304,8 +304,11 @@
   min-height: 33px;
   overflow-y: visible;
   padding-top: 6px;
-  border-top: 1px solid var(--lg-border);
   box-sizing: border-box;
+}
+
+#lg-main-wrapper.lg-floating #lg-bot-div {
+  border-top: 1px solid var(--lg-border);
 }
 
 #lg-main-wrapper.lg-floating #lg-bot-div,
