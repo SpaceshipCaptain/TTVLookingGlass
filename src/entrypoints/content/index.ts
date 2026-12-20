@@ -310,10 +310,14 @@ export default defineContentScript({
       window.addEventListener('resize', syncCurrentEmbeddedAlignment);
     }
 
+    function shouldLimitBotHeight(): boolean {
+      return mountMode === 'floating' || (state.site === 'twitch' && isClipPage(state.site));
+    }
+
     function syncBotScrollable(): void {
       const bot = gui.botDiv;
       if (!bot) return;
-      const isOverflowing = bot.scrollHeight > bot.clientHeight + 1;
+      const isOverflowing = shouldLimitBotHeight() && bot.scrollHeight > bot.clientHeight + 1;
       bot.classList.toggle('lg-scrollable', isOverflowing);
     }
 
@@ -889,6 +893,7 @@ export default defineContentScript({
         mountMode = 'embedded';
         embeddedTarget = target;
         startEmbedAnchorObserver(target);
+        syncBotScrollable();
 
         if (!isEmbeddedLayoutHealthy(wrapper)) {
           if (options.deferFloatingOnUnhealthy) {
@@ -931,6 +936,7 @@ export default defineContentScript({
       ensureDockAnchorObserved();
       window.addEventListener('resize', syncDefaultDockPosition);
       setCollapsed(state.collapsed);
+      syncBotScrollable();
 
       if (hadInputFocus) {
         gui.inputBox?.focus();
@@ -945,6 +951,7 @@ export default defineContentScript({
       const mainWrapper = document.createElement('div');
       mainWrapper.id = 'lg-main-wrapper';
       mainWrapper.classList.add(`lg-site-${state.site}`);
+      mainWrapper.classList.toggle('lg-twitch-clip', state.site === 'twitch' && isClipPage(state.site));
 
       // Left column: full-height grab handle (visible in floating fallback mode)
       const dragHandle = document.createElement('span');
@@ -1009,7 +1016,7 @@ export default defineContentScript({
       botDiv.addEventListener(
         'wheel',
         (event) => {
-          if (botDiv.scrollHeight > botDiv.clientHeight + 1) {
+          if (shouldLimitBotHeight() && botDiv.scrollHeight > botDiv.clientHeight + 1) {
             event.stopPropagation();
           }
         },
@@ -1111,6 +1118,10 @@ export default defineContentScript({
 
       if (gui.mainWrapper) {
         gui.mainWrapper.classList.remove('lg-hidden');
+        gui.mainWrapper.classList.toggle(
+          'lg-twitch-clip',
+          state.site === 'twitch' && isClipPage(state.site),
+        );
       }
       if (gui.inputBox) {
         gui.inputBox.style.display = '';

@@ -92,9 +92,6 @@
   align-items: stretch;
   gap: 8px;
   padding: 8px 10px;
-  background: var(--lg-surface);
-  border: 1px solid var(--lg-border);
-  border-radius: 10px;
   color: var(--lg-text);
   font-family: 'Roboto', system-ui, -apple-system, sans-serif;
   box-sizing: border-box;
@@ -110,6 +107,9 @@
   align-self: stretch;
   margin: 8px 0;
   flex-shrink: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 #lg-main-wrapper.lg-embedded .lg-drag-handle,
@@ -125,15 +125,17 @@
   left: var(--lg-dock-left, 10px);
   z-index: 2147483640;
   width: min(var(--lg-dock-width, 680px), calc(100vw - var(--lg-dock-left, 10px) - 16px));
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
   border-radius: 12px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
 
-#lg-main-wrapper.lg-twitch {
+#lg-main-wrapper.lg-floating.lg-twitch {
   border-color: rgba(145, 70, 255, 0.45);
 }
 
-#lg-main-wrapper.lg-kick {
+#lg-main-wrapper.lg-floating.lg-kick {
   border-color: rgba(83, 252, 24, 0.4);
 }
 
@@ -300,21 +302,22 @@
   min-width: 0;
   max-width: 100%;
   min-height: 33px;
-  max-height: 98px;
   overflow-y: visible;
-  scrollbar-width: thin;
   padding-top: 6px;
   border-top: 1px solid var(--lg-border);
   box-sizing: border-box;
 }
 
-#lg-bot-div.lg-scrollable {
-  overflow-y: auto;
-  overscroll-behavior: contain;
+#lg-main-wrapper.lg-floating #lg-bot-div,
+#lg-main-wrapper.lg-twitch-clip #lg-bot-div {
+  max-height: 66px;
+  scrollbar-width: thin;
 }
 
-#lg-main-wrapper.lg-floating #lg-bot-div {
-  max-height: 66px;
+#lg-main-wrapper.lg-floating #lg-bot-div.lg-scrollable,
+#lg-main-wrapper.lg-twitch-clip #lg-bot-div.lg-scrollable {
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Right-side minimize / maximize button */
