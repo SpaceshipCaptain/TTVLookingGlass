@@ -105,7 +105,8 @@
   min-width: 0;
   max-width: 100%;
   align-self: stretch;
-  margin: 8px 0;
+  margin: 4px 0;
+  padding: 4px 8px 4px 2px;
   flex-shrink: 0;
   background: transparent;
   border: none;
@@ -307,6 +308,15 @@
   box-sizing: border-box;
 }
 
+#lg-main-wrapper.lg-embedded #lg-bot-div {
+  min-height: 0;
+  padding-top: 0;
+}
+
+#lg-main-wrapper.lg-embedded #lg-bot-div:empty {
+  display: none;
+}
+
 #lg-main-wrapper.lg-floating #lg-bot-div {
   border-top: 1px solid var(--lg-border);
 }
@@ -315,6 +325,10 @@
 #lg-main-wrapper.lg-twitch-clip #lg-bot-div {
   max-height: 66px;
   scrollbar-width: thin;
+}
+
+#lg-main-wrapper.lg-embedded.lg-twitch-clip #lg-bot-div {
+  max-height: 60px;
 }
 
 #lg-main-wrapper.lg-floating #lg-bot-div.lg-scrollable,

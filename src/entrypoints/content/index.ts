@@ -804,7 +804,7 @@ export default defineContentScript({
       if (wrapper.classList.contains('lg-hidden')) return true;
 
       const rect = wrapper.getBoundingClientRect();
-      if (rect.width < 300 || rect.height < 36) return false;
+      if (rect.width < 300 || rect.height < 24) return false;
 
       const wrapperStyle = window.getComputedStyle(wrapper);
       if (wrapperStyle.visibility === 'hidden' || Number.parseFloat(wrapperStyle.opacity) === 0) {
@@ -826,7 +826,7 @@ export default defineContentScript({
         const clipsX = style.overflowX === 'hidden' || style.overflowX === 'clip';
         if (clipsY || clipsX) {
           const aRect = ancestor.getBoundingClientRect();
-          if ((clipsY && aRect.height < 36) || (clipsX && aRect.width < 300)) {
+          if ((clipsY && aRect.height < 24) || (clipsX && aRect.width < 300)) {
             return false;
           }
         }
