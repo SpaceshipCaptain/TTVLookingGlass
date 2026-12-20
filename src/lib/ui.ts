@@ -40,7 +40,8 @@ export type InfoMessagePayload =
   | { code: 'twitchAPIFail' }
   | { code: 'kickAPIFail' }
   | { code: 'apiFail' }
-  | { code: 'notVod' };
+  | { code: 'notVod' }
+  | { code: 'embedFallback' };
 
 export function buildStatusSegments(payload: InfoMessagePayload): StatusSegment[] {
   switch (payload.code) {
@@ -133,6 +134,13 @@ export function buildStatusSegments(payload: InfoMessagePayload): StatusSegment[
       ];
     case 'notVod':
       return [{ text: 'Not a VOD: LookingGlass disabled.', color: 'error' }];
+    case 'embedFallback':
+      return [
+        {
+          text: 'Failed to embed, using floating mode. Contact Dev if this persists.',
+          color: 'warn',
+        },
+      ];
   }
 }
 

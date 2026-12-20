@@ -111,6 +111,16 @@
   background: transparent;
   border: none;
   border-radius: 0;
+  opacity: 0.75;
+}
+
+#lg-main-wrapper.lg-embedded:hover,
+#lg-main-wrapper.lg-embedded:focus-within {
+  opacity: 1;
+}
+
+#lg-main-wrapper.lg-embedded .lg-input-box {
+  background-color: transparent;
 }
 
 #lg-main-wrapper.lg-embedded .lg-drag-handle,

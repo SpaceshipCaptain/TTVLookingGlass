@@ -6,7 +6,7 @@ export default defineConfig({
     name: 'TTV Looking Glass',
     description:
       'Helps you sync clips and vods across both Twitch.tv and Kick.com by generating links.',
-    version: '0.0.1.43',
+    version: '0.0.1.44',
     icons: {
       48: 'icons/48.png',
       128: 'icons/128.png',

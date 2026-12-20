@@ -928,6 +928,7 @@ export default defineContentScript({
         document.body.appendChild(wrapper);
       }
 
+      const previousMode = mountMode;
       mountMode = 'floating';
       embeddedTarget = null;
       manuallyPositioned = false;
@@ -937,6 +938,10 @@ export default defineContentScript({
       window.addEventListener('resize', syncDefaultDockPosition);
       setCollapsed(state.collapsed);
       syncBotScrollable();
+
+      if (previousMode === 'embedded' && !forceFloating) {
+        showInfo({ code: 'embedFallback' });
+      }
 
       if (hadInputFocus) {
         gui.inputBox?.focus();
@@ -1132,7 +1137,11 @@ export default defineContentScript({
       }
 
       setApiState(state.site, true);
-      showInfo({ code: 'default', noVodData: false });
+      showInfo(
+        mountMode === 'floating' && !forceFloating
+          ? { code: 'embedFallback' }
+          : { code: 'default', noVodData: false },
+      );
       void loadCurrentMediaData(currentNavId);
     }
 
